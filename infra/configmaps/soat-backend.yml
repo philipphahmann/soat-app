@@ -10,4 +10,4 @@ metadata:
     maintainer: "SOAT - Grupo 75"
     description: "ConfigMap com variáveis de ambiente para o backend"
 data:
-  DB_URL: 
+  DB_URL: jdbc:postgresql://soat-rds-instance.c5yumgksi8ln.us-east-1.rds.amazonaws.com:5432/soat
