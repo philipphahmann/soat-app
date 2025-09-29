@@ -3,13 +3,14 @@ name: CI/CD - Build and Deploy Application to EKS
 on:
   push:
     branches:
-      - main # Dispara a pipeline a cada push na branch 'main'
+      - main
+  workflow_dispatch:
 
 # Variáveis de ambiente usadas em toda a pipeline
 env:
   AWS_REGION: us-east-1
-  ECR_REPOSITORY: soat-repo # O nome do seu repositório ECR
-  EKS_CLUSTER_NAME: soat-infra-eks # O nome do seu cluster EKS
+  ECR_REPOSITORY: soat-repo
+  EKS_CLUSTER_NAME: soat-infra-eks
   K8S_NAMESPACE: soat
   K8S_DEPLOYMENT_NAME: soat-backend
 
@@ -17,7 +18,7 @@ jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
     permissions:
-      contents: read # Permissão para o checkout do código
+      contents: read
 
     steps:
       # 1. Checkout do código da aplicação
@@ -70,8 +71,6 @@ jobs:
           # (Opcional) Também tagueia e envia como 'latest' para referência fácil
           docker tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY:latest
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
-
-      # --- ETAPA DE DEPLOY ---
 
       # 8. Configurar o kubectl para acessar o cluster EKS
       - name: Configurar kubectl
