@@ -57,6 +57,7 @@ jobs:
 
       # 7. Construir, taguear e enviar a imagem para o ECR
       - name: Construir e enviar imagem para o ECR
+        working-directory: ./backend/soat
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
