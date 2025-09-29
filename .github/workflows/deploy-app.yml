@@ -90,7 +90,7 @@ jobs:
             --from-literal=DB_USER='${{ secrets.DB_USER }}' \
             --from-literal=DB_PASSWORD='${{ secrets.DB_PASSWORD }}' \
             -n $K8S_NAMESPACE \
-            --dry-run=client -o yml | kubectl apply -f -
+            --dry-run=client -o yaml | kubectl apply -f -
 
       # 11. Fazer o deploy da nova versão no Kubernetes
       - name: Fazer deploy no EKS
