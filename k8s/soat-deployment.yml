@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: soat-backend
-          image: "058264083210.dkr.ecr.us-east-1.amazonaws.com/soat-repo:latest"
+          image: IMAGE_PLACEHOLDER
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
