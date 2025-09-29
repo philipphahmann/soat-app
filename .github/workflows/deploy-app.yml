@@ -78,7 +78,11 @@ jobs:
         run: |
           aws eks --region $AWS_REGION update-kubeconfig --name $EKS_CLUSTER_NAME
 
-      # 9. Criar/Atualizar o Secret do Kubernetes a partir dos segredos do GitHub
+      # 9. Garantir que o Namespace exista
+      - name: Aplicar Namespace
+        run: kubectl apply -f k8s/namespace.yml
+
+      # 10. Criar/Atualizar o Secret do Kubernetes a partir dos segredos do GitHub
       - name: Criar/Atualizar Secret no Kubernetes
         run: |
           kubectl create secret generic soat-backend-secret \
@@ -88,13 +92,8 @@ jobs:
             -n $K8S_NAMESPACE \
             --dry-run=client -o yaml | kubectl apply -f -
 
-      # 10. Fazer o deploy da nova versão no Kubernetes
+      # 11. Fazer o deploy da nova versão no Kubernetes
       - name: Fazer deploy no EKS
         run: |
-          # Assume que seus manifestos estão em uma pasta 'k8s'
-          # Aplica o Service primeiro, pois ele não muda com frequência
           kubectl apply -f k8s/soat-service.yaml
-
-          # Atualiza a imagem do Deployment para a nova tag do commit e aplica
-          # Isso aciona uma rolling update segura no Kubernetes
           kubectl set image deployment/${K8S_DEPLOYMENT_NAME} ${K8S_DEPLOYMENT_NAME}=${{ steps.login-ecr.outputs.registry }}/${ECR_REPOSITORY}:${IMAGE_TAG} -n $K8S_NAMESPACE
