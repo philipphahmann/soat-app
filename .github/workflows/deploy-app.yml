@@ -1,0 +1,98 @@
+name: CI/CD - Build and Deploy Application to EKS
+
+on:
+  push:
+    branches:
+      - main # Dispara a pipeline a cada push na branch 'main'
+
+# Variáveis de ambiente usadas em toda a pipeline
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: soat-repo # O nome do seu repositório ECR
+  EKS_CLUSTER_NAME: soat-infra-eks # O nome do seu cluster EKS
+  K8S_NAMESPACE: soat
+  K8S_DEPLOYMENT_NAME: soat-backend
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # Permissão para o checkout do código
+
+    steps:
+      # 1. Checkout do código da aplicação
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      # 2. Configurar o Java (JDK) para o build
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      # 3. Build da aplicação com Maven
+      - name: Build com Maven
+        run: mvn clean install
+
+      # 4. Configurar credenciais da AWS
+      - name: Configurar credenciais AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 5. Fazer login no Amazon ECR
+      - name: Fazer login no ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # 6. Definir a tag da imagem dinamicamente
+      - name: Definir tag da imagem
+        id: image-tag
+        run: echo "IMAGE_TAG=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
+
+      # 7. Construir, taguear e enviar a imagem para o ECR
+      - name: Construir e enviar imagem para o ECR
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          # Constrói a imagem Docker
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          
+          # Envia a imagem para o ECR com a tag do commit
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          
+          # (Opcional) Também tagueia e envia como 'latest' para referência fácil
+          docker tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY:latest
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+      # --- ETAPA DE DEPLOY ---
+
+      # 8. Configurar o kubectl para acessar o cluster EKS
+      - name: Configurar kubectl
+        run: |
+          aws eks --region $AWS_REGION update-kubeconfig --name $EKS_CLUSTER_NAME
+
+      # 9. Criar/Atualizar o Secret do Kubernetes a partir dos segredos do GitHub
+      - name: Criar/Atualizar Secret no Kubernetes
+        run: |
+          kubectl create secret generic soat-backend-secret \
+            --from-literal=DB_URL='${{ secrets.DB_URL }}' \
+            --from-literal=DB_USER='${{ secrets.DB_USER }}' \
+            --from-literal=DB_PASSWORD='${{ secrets.DB_PASSWORD }}' \
+            -n $K8S_NAMESPACE \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      # 10. Fazer o deploy da nova versão no Kubernetes
+      - name: Fazer deploy no EKS
+        run: |
+          # Assume que seus manifestos estão em uma pasta 'k8s'
+          # Aplica o Service primeiro, pois ele não muda com frequência
+          kubectl apply -f k8s/soat-service.yaml
+
+          # Atualiza a imagem do Deployment para a nova tag do commit e aplica
+          # Isso aciona uma rolling update segura no Kubernetes
+          kubectl set image deployment/${K8S_DEPLOYMENT_NAME} ${K8S_DEPLOYMENT_NAME}=${{ steps.login-ecr.outputs.registry }}/${ECR_REPOSITORY}:${IMAGE_TAG} -n $K8S_NAMESPACE
